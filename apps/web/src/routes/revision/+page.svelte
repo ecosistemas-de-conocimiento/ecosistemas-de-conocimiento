@@ -126,9 +126,13 @@
     <ul class="list" data-testid="published-list">
       {#each data.published as item (item.id)}
         <li class="card row">
-          <a class="card-link" href={`/biblioteca/${encodeURIComponent(item.id)}`}>
-            <span class="title">{item.title}</span>
-          </a>
+          <!-- 🔴 A POST, not a link: it re-checks review rights and switches
+               the selected ecosistema to the document's before opening it.
+               See `abrir` in +page.server.ts. -->
+          <form method="post" action="?/abrir" class="card-link">
+            <input type="hidden" name="id" value={item.id} />
+            <button type="submit" class="title open" data-testid={`open-published-${item.id}`}>{item.title}</button>
+          </form>
           {#if formatHoldDate(item.updatedAt)}
             <span class="date">{formatHoldDate(item.updatedAt)}</span>
           {/if}
@@ -231,6 +235,19 @@
   }
   .card-link:hover .title,
   .card-link:focus-visible .title {
+    text-decoration: underline;
+  }
+  /* The published row's title is a submit button that reads as a link. */
+  .open {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .open:hover,
+  .open:focus-visible {
     text-decoration: underline;
   }
   .title {

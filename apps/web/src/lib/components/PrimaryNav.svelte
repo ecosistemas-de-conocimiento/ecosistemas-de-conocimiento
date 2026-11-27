@@ -34,6 +34,7 @@
     visibleNavItems,
   } from '$lib/nav';
   import { navHref } from '$lib/inicio';
+  import EcosystemPicker from './EcosystemPicker.svelte';
 
   // ⚠ Two arguments, two different sources. `user` carries `isPlatformAdmin`,
   // a field on the backend's user record. `canReviewHolds` is an answer the
@@ -81,14 +82,18 @@
         </a>
       </li>
     {/each}
-    {#if $page.data.user}
-      <li class="end">
-        <button type="button" class="item" onclick={logout} data-testid="nav-logout">
-          <span class="label">Cerrar sesión</span>
-        </button>
-      </li>
-    {/if}
   </ul>
+  {#if $page.data.user}
+    <!-- ⚠ Outside the scrolling `<ul>`: its `overflow-x: auto` would clip the
+         chooser's listbox. The selection is app-wide, so it sits here, on every
+         page — see EcosystemPicker's header. -->
+    <div class="end">
+      <EcosystemPicker />
+      <button type="button" class="item" onclick={logout} data-testid="nav-logout">
+        <span class="label">Cerrar sesión</span>
+      </button>
+    </div>
+  {/if}
 </nav>
 
 <style>
@@ -113,11 +118,15 @@
 
   .primary-nav {
     flex: none;
+    display: flex;
+    align-items: stretch;
     border-bottom: 1px solid var(--edc-color-line);
     background: var(--edc-color-surface);
   }
 
   .items {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     align-items: stretch;
     gap: 0.15rem;
@@ -156,7 +165,10 @@
   }
 
   .end {
-    margin-left: auto;
+    flex: none;
+    display: flex;
+    align-items: center;
+    border-left: 1px solid var(--edc-color-line);
   }
   button.item {
     border-top: 0;

@@ -12,6 +12,10 @@ vi.mock('$lib/server/holds', async () => {
   return { ...actual, readReviewCapability: vi.fn(), listHolds: vi.fn() };
 });
 
+vi.mock('$lib/server/auth', async () => {
+  const actual = await vi.importActual<typeof import('$lib/server/auth')>('$lib/server/auth');
+  return { ...actual, backendFetch: vi.fn() };
+});
 vi.mock('$lib/server/published', () => ({ listPublished: vi.fn(), rejectPublishedDoc: vi.fn() }));
 
 import { actions, load } from './+page.server';
@@ -20,6 +24,8 @@ import { ECOSYSTEM_COOKIE, listEcosystems } from '$lib/server/ecosystem';
 import { listAllEcosystems, readEcosystem } from '$lib/server/admin';
 import { listHolds, readReviewCapability } from '$lib/server/holds';
 import { ECOSYSTEM_DEPENDENCY } from '$lib/ecosystems';
+import { backendFetch } from '$lib/server/auth';
+const mockedFetch = backendFetch as unknown as ReturnType<typeof vi.fn>;
 
 const mockedList = listEcosystems as unknown as ReturnType<typeof vi.fn>;
 const mockedRead = readEcosystem as unknown as ReturnType<typeof vi.fn>;
@@ -178,5 +184,49 @@ describe('/revision — published testimonios', () => {
     mockedCap.mockResolvedValue({ isPlatformAdmin: false, slugs: [], ok: true });
     await expect(actions.rechazar!(rejectEvent({ id: '7' }))).rejects.toBeTruthy();
     expect(mockedReject).not.toHaveBeenCalled();
+  });
+
+  function openEvent(id: string) {
+    const body = new FormData();
+    body.set('id', id);
+    const cookies = { get: vi.fn(), set: vi.fn(), delete: vi.fn() };
+    const event = {
+      locals: { user: { id: 9 }, token: 'tok' },
+      request: new Request('http://web.test/revision?/abrir', { method: 'POST', body }),
+      cookies,
+    } as unknown as Parameters<NonNullable<typeof actions.abrir>>[0];
+    return { event, cookies };
+  }
+  const docIn = (org: string) =>
+    mockedFetch.mockResolvedValue(new Response(JSON.stringify({ id: '995', organization: Number(org) })));
+
+  it('abrir: selects the document\'s own ecosistema, then opens it in the library', async () => {
+    docIn(B.id);
+    const { event, cookies } = openEvent('995');
+    await expect(actions.abrir!(event)).rejects.toMatchObject({ status: 303, location: '/biblioteca/995' });
+    expect(cookies.set).toHaveBeenCalledWith(ECOSYSTEM_COOKIE, B.id, expect.anything());
+  });
+
+  it('abrir: no review rights in the document\'s ecosistema ⇒ 404, selection untouched', async () => {
+    docIn(C.id); // member of Gamma, but reviews only alfa/beta
+    const { event, cookies } = openEvent('995');
+    const out = (await actions.abrir!(event)) as { status: number };
+    expect(out.status).toBe(404);
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it('abrir: not a member there ⇒ 404, even for a platform admin', async () => {
+    mockedCap.mockResolvedValue({ isPlatformAdmin: true, slugs: [], ok: true });
+    docIn('42');
+    const { event, cookies } = openEvent('995');
+    const out = (await actions.abrir!(event)) as { status: number };
+    expect(out.status).toBe(404);
+    expect(cookies.set).not.toHaveBeenCalled();
+  });
+
+  it('abrir: a non-reviewer is refused before the document is read', async () => {
+    mockedCap.mockResolvedValue({ isPlatformAdmin: false, slugs: [], ok: true });
+    await expect(actions.abrir!(openEvent('995').event)).rejects.toBeTruthy();
+    expect(mockedFetch).not.toHaveBeenCalled();
   });
 });

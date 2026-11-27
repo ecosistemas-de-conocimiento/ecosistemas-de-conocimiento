@@ -2,27 +2,19 @@
   /**
    * Which ecosistema am I in — and, if I belong to several, switch.
    *
-   * ⚠ IT SITS AT THE TOP OF THE SIDEBAR, ABOVE THE CONVERSATIONS, AND IT IS
-   * NEVER HIDDEN. Whether a document is private or shared depends entirely on
-   * which ecosistema it lands in, so someone who cannot see the answer cannot
-   * reason about who reads their uploads. The collapsed rail keeps a two-letter
-   * badge for the same reason — collapsing the sidebar is a layout choice, not
-   * consent to stop being told which tenant you are in.
+   * 🔴 IT LIVES IN THE PRIMARY NAV BAR, ON EVERY PAGE. The selection is
+   * app-wide: the library, the graph, the review queue and the chat all read
+   * it (`eco_selected`). It used to sit at the top of the chat's sidebar, so
+   * outside the chat nobody could see or change it, and `/biblioteca/995`
+   * answered "No encontramos esta publicación" for a document `/revision` had
+   * just listed under another ecosistema (dev, 2026-11-26).
    *
-   * 🔴 ONE MEMBERSHIP STILL GETS A FIELD, NEVER A FAKE CHOOSER.
+   * One membership ⇒ a plain label, never a chooser with one option. Several ⇒
+   * a button with a listbox. `ecosystemPickerView` decides which; the hint of
+   * the "none"/"unavailable" states goes in `title` (UX backlog #33: no
+   * explainer lines).
    *
-   * This used to render the name as plain text when there was nothing to
-   * choose. The reasoning — a dropdown with one option is noise — was right,
-   * and `ecosystemPickerView` still refuses to draw a chooser in that case.
-   * The conclusion was wrong: removing the control removed the FIELD too, and
-   * a grey name under a small heading reads as decoration. People could not
-   * find the feature at all.
-   *
-   * So the value now always sits in a bordered field with its initials badge,
-   * and only the `multiple` case is pressable. No disabled dropdown, no chevron
-   * that goes nowhere. No explainer line under it either (UX backlog #33).
-   *
-   * The safety behaviour is untouched and lives elsewhere: the selection is
+   * The safety behaviour lives elsewhere and is untouched: the selection is
    * re-validated server-side against real memberships (`$lib/server/ecosystem`,
    * `resolveEcosystemSelection`), switching blanks ecosistema-scoped state
    * before new data lands (`app.switchEcosystem`), and an unreadable list shows
@@ -30,9 +22,7 @@
    */
   import { invalidate } from '$app/navigation';
   import { app } from '$lib/stores/app.svelte';
-  import { ECOSYSTEM_DEPENDENCY, ecosystemInitials, ecosystemPickerView } from '$lib/ecosystems';
-
-  let { collapsed = false }: { collapsed?: boolean } = $props();
+  import { ECOSYSTEM_DEPENDENCY, ecosystemPickerView } from '$lib/ecosystems';
 
   let open = $state(false);
 
@@ -53,175 +43,203 @@
     // Re-run server loads scoped to the selection (e.g. `/revision`).
     if (await app.switchEcosystem(id)) await invalidate(ECOSYSTEM_DEPENDENCY);
   }
-
-  function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') open = false;
-  }
 </script>
 
 <svelte:window
-  onkeydown={onKeydown}
+  onkeydown={(e) => {
+    if (e.key === 'Escape') open = false;
+  }}
   onclick={(e) => {
-    // Click-outside. The menu is small and modal-less; a stray click elsewhere
-    // should close it rather than leave it floating over the conversations.
     if (open && !(e.target as HTMLElement)?.closest?.('[data-ecosystem-picker]')) open = false;
   }}
 />
 
-{#if collapsed}
-  <!-- Collapsed rail: initials only, with the full name in the tooltip. -->
-  <button
-    class="w-7 h-7 shrink-0 rounded-lg bg-surface-accent text-ink text-[10px] font-semibold
-           flex items-center justify-center hover:bg-surface-soft"
-    onclick={() => app.toggleSidebar()}
-    title={name ? `Ecosistema: ${name}` : 'Ecosistema'}
-    aria-label={name ? `Ecosistema actual: ${name}` : 'Ecosistema'}
-  >
-    {name ? ecosystemInitials(name) : '·'}
-  </button>
-{:else}
-  <div class="px-3 py-2.5 border-b border-line" data-ecosystem-picker>
-    <p class="text-[10px] uppercase tracking-wider text-ink-soft" id="eco-picker-label">
-      Ecosistema
-    </p>
+<div class="picker" data-ecosystem-picker>
+  <span class="label" id="eco-picker-label">Ecosistema</span>
 
-    {#if view.interactive}
-      <!-- Several memberships: the field IS the chooser. Same box as the
-           single-membership one, plus a chevron and a listbox. -->
-      <div class="relative mt-1">
-        <button
-          class="eco-field eco-field-button"
-          onclick={() => (open = !open)}
-          disabled={app.switchingEcosystem}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          aria-labelledby="eco-picker-label"
-          title={name}
-        >
-          <span class="eco-initials" aria-hidden="true">{ecosystemInitials(view.value)}</span>
-          <span class="text-sm font-medium text-ink line-clamp-2 leading-tight flex-1 text-left">{view.value}</span>
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            class="shrink-0 text-ink-soft"
-            aria-hidden="true"
-          >
-            <path d="M6 9l6 6 6-6" />
-          </svg>
-        </button>
-
-        {#if open}
-          <ul
-            class="absolute z-20 left-0 right-0 mt-1 max-h-64 overflow-y-auto rounded-lg
-                   border border-line bg-surface shadow-lg py-1"
-            role="listbox"
-            aria-label="Elige un ecosistema"
-          >
-            {#each app.ecosystems as eco (eco.id)}
-              {@const isCurrent = eco.id === app.ecosystemId}
-              <li>
-                <button
-                  class="w-full text-left px-2.5 py-1.5 text-sm flex items-center gap-2
-                         {isCurrent ? 'text-ink bg-surface-accent' : 'text-ink-soft hover:bg-surface-soft hover:text-ink'}"
-                  role="option"
-                  aria-selected={isCurrent}
-                  onclick={() => choose(eco.id)}
-                >
-                  <span class="w-3 shrink-0 text-center">{isCurrent ? '✓' : ''}</span>
-                  <span class="truncate">{eco.name}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-    {:else}
-      <!-- 🔴 NOT A DISABLED DROPDOWN. A `<div>` with no chevron and no hover
-           state: it is a field showing a value, and the hint below says why
-           there is nothing to press. A greyed-out `<select>` here would imply
-           options this user does not have. -->
-      <div
-        class="eco-field eco-field-static"
-        class:eco-field-muted={view.mode !== 'single'}
-        aria-labelledby="eco-picker-label"
-        title={view.mode === 'single' ? name : view.hint || view.value}
+  {#if view.interactive}
+    <button
+      type="button"
+      class="value chooser"
+      onclick={() => (open = !open)}
+      disabled={app.switchingEcosystem}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-labelledby="eco-picker-label"
+      title={name}
+      data-testid="ecosystem-chooser"
+    >
+      <span class="name">{view.value}</span>
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
       >
-        {#if view.mode === 'single'}
-          <span class="eco-initials" aria-hidden="true">{ecosystemInitials(view.value)}</span>
-        {/if}
-        <span
-          class="text-sm line-clamp-2 leading-tight flex-1 {view.mode === 'single'
-            ? 'font-medium text-ink'
-            : 'text-ink-soft'}"
-        >
-          {view.value}
-        </span>
-      </div>
-    {/if}
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
 
-    {#if app.switchingEcosystem}
-      <p class="text-[10px] text-ink-soft mt-1" role="status">Cambiando de ecosistema…</p>
-    {:else if view.hint}
-      <p class="text-[10px] text-ink-soft mt-1 leading-snug">{view.hint}</p>
+    {#if open}
+      <ul class="menu" role="listbox" aria-label="Elige un ecosistema">
+        {#each app.ecosystems as eco (eco.id)}
+          {@const isCurrent = eco.id === app.ecosystemId}
+          <li>
+            <button
+              type="button"
+              class="option"
+              class:current={isCurrent}
+              role="option"
+              aria-selected={isCurrent}
+              onclick={() => choose(eco.id)}
+            >
+              <span class="check">{isCurrent ? '✓' : ''}</span>
+              <span class="name">{eco.name}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
     {/if}
-  </div>
-{/if}
+  {:else}
+    <!-- 🔴 NOT A DISABLED DROPDOWN: a label showing a value, nothing to press. -->
+    <div
+      class="value"
+      class:muted={view.mode !== 'single'}
+      aria-labelledby="eco-picker-label"
+      title={view.mode === 'single' ? name : view.hint || view.value}
+    >
+      <span class="name">{view.value}</span>
+    </div>
+  {/if}
+
+  {#if app.switchingEcosystem}
+    <span class="sr-only" role="status">Cambiando de ecosistema…</span>
+  {/if}
+</div>
 
 <style>
-  /* The field. Same box whether or not it can be pressed — that sameness is
-     the point: the setting is always visibly A SETTING. */
-  .eco-field {
+  .picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 0 0.5rem;
+  }
+  .label {
+    flex: none;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--edc-color-ink-soft);
+  }
+  .value {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 16rem;
+    color: var(--edc-color-ink);
+    font-family: var(--edc-font-display);
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  .value.muted {
+    color: var(--edc-color-ink-soft);
+    font-weight: 400;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chooser {
+    min-height: 2.25rem;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid var(--edc-color-line);
+    border-radius: var(--edc-radius-1);
+    background: var(--edc-color-surface-soft);
+    cursor: pointer;
+    text-align: left;
+  }
+  .chooser:hover:not(:disabled) {
+    background: var(--edc-color-surface-accent);
+  }
+  .chooser:focus-visible {
+    outline: 2px solid var(--edc-color-brand-outline);
+    outline-offset: 1px;
+  }
+  .chooser:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 0.25rem);
+    right: 0.5rem;
+    min-width: 14rem;
+    max-width: 20rem;
+    max-height: 16rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.25rem 0;
+    list-style: none;
+    border: 1px solid var(--edc-color-line);
+    border-radius: var(--edc-radius-2);
+    background: var(--edc-color-surface);
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--edc-color-ink) 18%, transparent);
+  }
+  .option {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     width: 100%;
-    min-width: 0;
-    padding: 0.375rem 0.5rem;
-    border-radius: var(--edc-radius-1);
-    border: 1px solid var(--edc-color-line);
-    background: var(--edc-color-surface-soft);
-  }
-  .eco-field-button {
-    cursor: pointer;
+    padding: 0.4rem 0.65rem;
+    border: 0;
+    background: none;
+    color: var(--edc-color-ink-soft);
+    font-size: 0.9rem;
     text-align: left;
+    cursor: pointer;
   }
-  .eco-field-button:hover:not(:disabled) {
-    background: var(--edc-color-surface-accent);
+  .option:hover {
+    background: var(--edc-color-surface-soft);
+    color: var(--edc-color-ink);
   }
-  .eco-field-button:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 3px var(--edc-focus-ring);
-  }
-  .eco-field-button:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  /* Not pressable: no cursor change, no hover. Nothing here invites a click. */
-  .eco-field-static {
-    cursor: default;
-  }
-  /* Loading / unavailable / none — a field with no value worth emphasising. */
-  .eco-field-muted {
-    border-style: dashed;
-    background: transparent;
-  }
-  .eco-initials {
-    flex-shrink: 0;
-    width: 1.25rem;
-    height: 1.25rem;
-    border-radius: var(--edc-radius-1);
+  .option.current {
     background: var(--edc-color-surface-accent);
     color: var(--edc-color-ink);
-    font-size: 0.5625rem;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  }
+  .check {
+    width: 0.75rem;
+    flex: none;
+    text-align: center;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Phone: the value keeps the room; the word "Ecosistema" goes. */
+  @media (max-width: 40rem) {
+    .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+    }
+    .value {
+      max-width: 9rem;
+    }
   }
 </style>

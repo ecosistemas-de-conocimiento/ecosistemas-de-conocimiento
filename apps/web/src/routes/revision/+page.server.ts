@@ -48,12 +48,14 @@ import { fail, redirect } from '@sveltejs/kit';
 import { denyAccess } from '$lib/server/deny';
 import { listPublished, rejectPublishedDoc } from '$lib/server/published';
 import { listAllEcosystems, readEcosystem } from '$lib/server/admin';
-import { ECOSYSTEM_COOKIE, listEcosystems } from '$lib/server/ecosystem';
+import { ECOSYSTEM_COOKIE, listEcosystems, setEcosystemCookie } from '$lib/server/ecosystem';
+import { backendFetch } from '$lib/server/auth';
 import { listHolds, mayReviewAnywhere, mayReviewSlug, readReviewCapability } from '$lib/server/holds';
 import { ECOSYSTEM_DEPENDENCY, resolveEcosystemSelection } from '$lib/ecosystems';
 import { MAX_NOTE_LENGTH, NOT_A_REVIEWER } from '$lib/holds';
 
 const REJECT_FAILED = 'No pudimos guardar tu decisión. Vuelve a intentarlo.';
+const OPEN_FAILED = 'No pudimos abrir esta publicación.';
 import type { Actions, PageServerLoad } from './$types';
 import { CONVERSACIONES_HREF } from '$lib/inicio';
 
@@ -151,6 +153,52 @@ export const load: PageServerLoad = async ({ locals, url, cookies, depends }) =>
  * The backend checks the reviewer and the ecosistema; this only forwards.
  */
 export const actions: Actions = {
+  /**
+   * Open a published document in the library, IN ITS OWN ECOSISTEMA.
+   *
+   * 🔴 `/biblioteca/[id]` only shows what belongs to the selected ecosistema
+   * (`eco_selected`). This queue can show another one (`?eco=`), so a bare link
+   * answered "No encontramos esta publicación" (dev, doc 995, 2026-11-26). This
+   * action points the selection at the document's ecosistema first.
+   *
+   * ⚠ Re-checked here, even though `load` already filtered the list: the
+   * document's organization is read from the backend (never from the form), the
+   * caller must have `holds:review` THERE, and must be a member, since the
+   * selection is only ever a real membership.
+   */
+  abrir: async ({ locals, request, cookies }) => {
+    const capability = locals.user ? await readReviewCapability(locals.token) : null;
+    if (!capability || !mayReviewAnywhere(capability)) {
+      denyAccess({
+        module: 'holds',
+        reason: 'no-holds-review',
+        message: NOT_A_REVIEWER,
+        cta: { label: 'Volver al chat', href: CONVERSACIONES_HREF },
+      });
+    }
+    const form = await request.formData();
+    const id = String(form.get('id') ?? '').trim();
+    if (!id) return fail(400, { message: OPEN_FAILED });
+
+    const res = await backendFetch(
+      locals.token,
+      `/api/documents/${encodeURIComponent(id)}?depth=0&select[organization]=true`,
+      { method: 'GET' },
+    ).catch(() => null);
+    if (!res?.ok) return fail(404, { message: OPEN_FAILED });
+    const row = (await res.json().catch(() => null)) as { organization?: unknown } | null;
+    const org = row?.organization;
+    const orgId =
+      org && typeof org === 'object' ? String((org as { id?: unknown }).id ?? '') : String(org ?? '');
+    if (!orgId) return fail(404, { message: OPEN_FAILED });
+
+    const mine = await listEcosystems(locals.token);
+    const target = mine.list.find((eco) => String(eco.id) === orgId);
+    if (!target || !mayReviewSlug(capability, target.slug)) return fail(404, { message: OPEN_FAILED });
+
+    setEcosystemCookie(cookies, target.id);
+    redirect(303, `/biblioteca/${encodeURIComponent(id)}`);
+  },
   rechazar: async ({ locals, request }) => {
     const capability = locals.user ? await readReviewCapability(locals.token) : null;
     if (!capability || !mayReviewAnywhere(capability)) {
