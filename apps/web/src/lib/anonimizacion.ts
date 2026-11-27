@@ -45,6 +45,12 @@ export interface AnonView {
   /** A re-check put it back to draft, and it still is. */
   unpublishedByRegate: boolean;
   kept: { authors: string[]; publicFigures: string[]; citedAuthors: string[] };
+  /**
+   * The stand-ins the visible text uses, e.g. `[Persona A]`. 🔴 Labels only —
+   * {@link standInLabels} drops anything that is not one, so a name cannot ride
+   * along. There is no original to show: the label → name map is never stored.
+   */
+  standIns: { persons: string[]; addresses: string[] };
   counts: { stages: AnonStageCount[]; pseudonyms: number | null; addresses: number | null } | null;
   /**
    * The two author switches are always here (missing = the ecosistema's off);
@@ -177,6 +183,7 @@ export function parseView(raw: unknown): AnonView | null {
   const kept = (r.kept && typeof r.kept === 'object' ? r.kept : {}) as Record<string, unknown>;
   const c = r.counts && typeof r.counts === 'object' ? (r.counts as Record<string, unknown>) : null;
   const sw = (r.switches && typeof r.switches === 'object' ? r.switches : {}) as Record<string, unknown>;
+  const si = (r.standIns && typeof r.standIns === 'object' ? r.standIns : {}) as Record<string, unknown>;
   return {
     id: String(r.id),
     name: typeof r.name === 'string' ? r.name : '',
@@ -188,6 +195,10 @@ export function parseView(raw: unknown): AnonView | null {
     retryable: r.retryable === true,
     unpublishedByRegate: r.unpublishedByRegate === true,
     kept: { authors: names(kept.authors), publicFigures: names(kept.publicFigures), citedAuthors: names(kept.citedAuthors) },
+    standIns: {
+      persons: standInLabels(si.persons, 'Persona'),
+      addresses: standInLabels(si.addresses, 'Domicilio'),
+    },
     counts: c
       ? {
           stages: (Array.isArray(c.stages) ? c.stages : [])
@@ -207,6 +218,13 @@ export function parseView(raw: unknown): AnonView | null {
     },
     editable: editableFrom(r.editable),
   };
+}
+
+/** 🔴 Only `[Persona X]` / `[Domicilio X]` survive; anything else is dropped. */
+export function standInLabels(v: unknown, word: 'Persona' | 'Domicilio'): string[] {
+  if (!Array.isArray(v)) return [];
+  const re = new RegExp(`^\\[${word} [A-Z]{1,3}\\]$`);
+  return [...new Set(v.filter((x): x is string => typeof x === 'string' && re.test(x)))];
 }
 
 function editableFrom(v: unknown): Record<SwitchKey, boolean> {

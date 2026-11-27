@@ -284,6 +284,7 @@ describe.skipIf(!dockerOk)('/api/documents/:id/anonimizacion on a real Postgres'
         status: 'ready',
         // "Ana Ruiz" is on the log but not in the text: not shown.
         kept: { authors: [], publicFigures: [], citedAuthors: ['López'] },
+        standIns: { persons: ['[Persona A]', '[Persona B]'], addresses: [] },
         counts: { stages: [{ stage: 'structural', removed: 1 }, { stage: 'content', removed: 2 }], pseudonyms: 2, addresses: 0 },
         switches: {
           keepDocumentAuthor: { value: false, origin: 'ecosistema' },
@@ -295,7 +296,8 @@ describe.skipIf(!dockerOk)('/api/documents/:id/anonimizacion on a real Postgres'
         retryable: false,
         unpublishedByRegate: false,
       })
-      for (const leak of ['redactedText', 'heldText', 'extractedText', 'Pedro', 'Gómez', 'Ruiz', '[Persona']) {
+      // The stand-in labels are sent on purpose (`standIns`); the text around them is not.
+      for (const leak of ['redactedText', 'heldText', 'extractedText', 'Pedro', 'Gómez', 'Ruiz', 'Autora', 'habló']) {
         expect(res.raw).not.toContain(leak)
       }
     })

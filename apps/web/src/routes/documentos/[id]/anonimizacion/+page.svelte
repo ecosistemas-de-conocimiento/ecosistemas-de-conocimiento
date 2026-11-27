@@ -111,6 +111,17 @@
             <div><dt>{ADDRESSES_LABEL}</dt><dd>{view.counts.addresses}</dd></div>
           {/if}
         </dl>
+        <!-- 🔴 The stand-ins the text uses, never the originals (not stored). -->
+        {#each [{ key: 'persons', label: PSEUDONYMS_LABEL, list: view.standIns.persons }, { key: 'addresses', label: ADDRESSES_LABEL, list: view.standIns.addresses }] as g (g.key)}
+          {#if g.list.length > 0}
+            <div class="group" data-testid={`anon-standins-${g.key}`}>
+              <h3>{g.label}</h3>
+              <ul class="chips">
+                {#each g.list as label (label)}<li>{label}</li>{/each}
+              </ul>
+            </div>
+          {/if}
+        {/each}
       </section>
     {/if}
 

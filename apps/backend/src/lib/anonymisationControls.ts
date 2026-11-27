@@ -86,6 +86,7 @@ import type { Endpoint, Payload, PayloadRequest } from 'payload'
 
 import { isActiveUser, isPlatformAdminUser } from '../access'
 import { rowMustPassGate } from './anonymiseDocument'
+import { ADDRESS_PLACEHOLDER_PREFIX, PERSON_PLACEHOLDER_PREFIX } from './anonymise/types'
 import { CONSENT_HELD_MESSAGE, isConsentHeld, NOT_CONSENT_HELD } from './consentHold'
 import { knownContentKind, titleFor } from './contentKind'
 import { errSummary } from './errorSummary'
@@ -120,6 +121,13 @@ export interface AnonimizacionView {
   publicationStatus: string | null
   status: GateStatusView
   kept: { authors: string[]; publicFigures: string[]; citedAuthors: string[] }
+  /**
+   * The stand-ins the visible text uses (`[Persona A]`, `[Domicilio A]`), in
+   * order of first appearance. 🔴 Labels only: they are already in the text
+   * every reader sees, and the label → original map is never stored
+   * (`anonymise/pseudonyms.ts`), so there is no original to pair them with.
+   */
+  standIns: { persons: string[]; addresses: string[] }
   counts: {
     stages: Array<{ stage: string; removed: number }>
     pseudonyms: number | null
@@ -192,6 +200,13 @@ function keptNames(raw: unknown, visible: string): string[] {
     .map((e) => (e && typeof e === 'object' ? (e as { name?: unknown }).name : null))
     .filter((n): n is string => typeof n === 'string' && n.trim() !== '' && visible.includes(n))
   return [...new Set(names)]
+}
+
+/** The distinct `<prefix>X]` labels in the visible text, in order of first appearance. */
+function standInsOf(visible: string, prefix: string): string[] {
+  if (!visible) return []
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return [...new Set(visible.match(new RegExp(`${esc}[A-Z]{1,3}\\]`, 'g')) ?? [])]
 }
 
 /** Counts only, from a stored `GateReport`. */
@@ -375,6 +390,10 @@ export function viewOf(
       authors: keptNames(row.authorsKept, visible),
       publicFigures: keptNames(row.publicFiguresKept, visible),
       citedAuthors: keptNames(row.citedAuthorsKept, visible),
+    },
+    standIns: {
+      persons: standInsOf(visible, PERSON_PLACEHOLDER_PREFIX),
+      addresses: standInsOf(visible, ADDRESS_PLACEHOLDER_PREFIX),
     },
     counts: countsOf(row.anonymisationReport),
     switches,

@@ -122,6 +122,15 @@ describe('parseView', () => {
     expect(JSON.stringify(v)).not.toContain('Juan López');
   });
 
+  it('🔴 standIns: only `[Persona X]` / `[Domicilio X]` labels survive', () => {
+    const v = parseView({
+      ...wire,
+      standIns: { persons: ['[Persona A]', 'Juan López', '[Persona AB]', '[Persona A]', 3], addresses: ['[Domicilio A]', 'Calle 5'] },
+    })!;
+    expect(v.standIns).toEqual({ persons: ['[Persona A]', '[Persona AB]'], addresses: ['[Domicilio A]'] });
+    expect(parseView(wire)!.standIns).toEqual({ persons: [], addresses: [] });
+  });
+
   it('pendingRegate: literally true only; missing or junk is false', () => {
     expect(parseView({ ...wire, pendingRegate: true })!.pendingRegate).toBe(true);
     expect(parseView({ ...wire, pendingRegate: false })!.pendingRegate).toBe(false);
